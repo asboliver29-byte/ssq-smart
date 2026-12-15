@@ -1,84 +1,70 @@
 import json
 import os
 import re
-import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from urllib.request import Request, urlopen
 
-URL = "https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=ssq&issueCount=100&pageNo=1&pageSize=100&systemType=PC"
+# 官方接口在 GitHub Actions 运行环境返回 HTTP 403。
+# 暂改用公开 GitHub 镜像；镜像项目说明其 2013 年至今数据来自福彩官网公告接口。
+MIRROR = "https://raw.githubusercontent.com/Robot20200229/ssq/main/data/{year}.json"
 OUT = "data/draws.json"
+YEARS = (2024, 2025, 2026)
 
-def get_first(obj, keys):
-    for key in keys:
-        value = obj.get(key)
-        if value not in (None, ""):
-            return value
-    return None
+def fetch_json(url):
+    req = Request(url, headers={"User-Agent": "Mozilla/5.0 ssq-smart/1.1", "Accept": "application/json"})
+    with urlopen(req, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
 
-def parse_red(value):
-    if isinstance(value, list):
-        nums = [int(x) for x in value]
-    else:
-        nums = [int(x) for x in re.findall(r"\d+", str(value or ""))]
-    if len(nums) != 6 or len(set(nums)) != 6 or any(n < 1 or n > 33 for n in nums):
-        raise ValueError("invalid red balls")
-    return sorted(nums)
-
-def normalize(item):
-    issue = str(get_first(item, ["code", "issue", "expect", "drawNum", "lotteryDrawNum"]) or "")
-    date = str(get_first(item, ["date", "开奖日期", "开奖时间", "lotteryDrawTime"]) or "")
-    red_raw = get_first(item, ["red", "redBall", "redBalls", "redOpenCode", "开奖号码"])
-    blue_raw = get_first(item, ["blue", "blueBall", "blueBalls", "blueOpenCode"])
-    if not issue or not re.fullmatch(r"\d{7}", issue):
-        raise ValueError("invalid issue")
-    red = parse_red(red_raw)
-    blue_nums = [int(x) for x in re.findall(r"\d+", str(blue_raw or ""))]
-    if len(blue_nums) != 1 or not 1 <= blue_nums[0] <= 16:
-        raise ValueError("invalid blue ball")
-    return {"issue": issue, "date": date, "red": red, "blue": blue_nums[0]}
-
-def find_records(payload):
-    if isinstance(payload, list):
-        return payload
-    if isinstance(payload, dict):
-        for key in ("result", "data", "list", "records"):
-            value = payload.get(key)
-            if isinstance(value, list):
-                return value
-            if isinstance(value, dict):
-                nested = find_records(value)
-                if nested:
-                    return nested
-    return []
+def validate_record(item, year):
+    issue = str(item.get("code", ""))
+    if not re.fullmatch(r"\\d{7}", issue) or int(issue[:4]) != year:
+        raise ValueError("期号格式或年份不正确")
+    red = item.get("red")
+    blue = item.get("blue")
+    if not isinstance(red, list) or len(red) != 6:
+        raise ValueError("红球数量不是6个")
+    red = [int(n) for n in red]
+    if len(set(red)) != 6 or any(n < 1 or n > 33 for n in red) or red != sorted(red):
+        raise ValueError("红球范围、重复或排序校验失败")
+    blue = int(blue)
+    if not 1 <= blue <= 16:
+        raise ValueError("蓝球超出1至16")
+    draw_date = date.fromisoformat(str(item.get("date", "")))
+    return {"issue": issue, "date": draw_date.isoformat(), "red": red, "blue": blue}
 
 def main():
-    req = Request(URL, headers={"User-Agent": "Mozilla/5.0 ssq-smart/1.0", "Referer": "https://www.cwl.gov.cn/"})
-    with urlopen(req, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    records = find_records(payload)
-    if not records:
-        raise RuntimeError("官方接口没有返回可识别的开奖记录；保留旧数据，不覆盖。")
-    valid = []
-    for item in records:
-        if not isinstance(item, dict):
-            continue
-        try:
-            valid.append(normalize(item))
-        except Exception:
-            continue
-    unique = {row["issue"]: row for row in valid}
-    draws = sorted(unique.values(), key=lambda x: x["issue"], reverse=True)
-    if not draws:
-        raise RuntimeError("接口返回内容未通过号码校验；保留旧数据，不覆盖。")
+    all_draws = []
+    for year in YEARS:
+        payload = fetch_json(MIRROR.format(year=year))
+        rows = payload.get("data")
+        if not isinstance(rows, list) or not rows:
+            raise RuntimeError(f"{year}年镜像数据为空，停止更新。")
+        if int(payload.get("year", 0)) != year or int(payload.get("count", -1)) != len(rows):
+            raise RuntimeError(f"{year}年镜像元数据与记录数不一致，停止更新。")
+        checked = [validate_record(row, year) for row in rows]
+        issues = [row["issue"] for row in checked]
+        if len(set(issues)) != len(issues):
+            raise RuntimeError(f"{year}年出现重复期号，停止更新。")
+        all_draws.extend(checked)
+
+    all_draws.sort(key=lambda row: row["issue"], reverse=True)
+    if len({row["issue"] for row in all_draws}) != len(all_draws):
+        raise RuntimeError("跨年度出现重复期号，停止更新。")
+    latest_date = date.fromisoformat(all_draws[0]["date"])
+    age = (datetime.now(timezone.utc).date() - latest_date).days
+    if age > 20:
+        raise RuntimeError(f"镜像最新开奖日期为{latest_date}，已超过20天未更新；为避免旧数据覆盖，停止写入。")
+
     os.makedirs("data", exist_ok=True)
     result = {
-        "source": "中国福利彩票官网开奖公告接口",
+        "source": "Robot20200229/ssq 公共数据镜像（项目说明：2013年至今数据源为中国福利彩票官网公告接口）",
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "draws": draws
+        "latest_issue": all_draws[0]["issue"],
+        "draws": all_draws
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
-    print(f"保存 {len(draws)} 期记录，最新期号：{draws[0]['issue']}")
+    print(f"校验通过：{len(all_draws)}期（2024—2026年），最新期号{all_draws[0]['issue']}，开奖日期{latest_date}")
 
 if __name__ == "__main__":
     main()
