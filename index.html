@@ -32,14 +32,15 @@ footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
 </header>
 <main>
 <section class="card">
-<h2>🎯 三种选号模式</h2>
-<p class="muted">统计型参考历史频次；偏态型刻意加入低频号码和偏态结构；纯随机型不参考历史。每种模式均生成5注。</p>
+<h2>🎯 四种选号模式</h2>
+<p class="muted">每次只生成5注。可分别选择统计型、偏态型、纯随机型，也可选择综合选号：统计型2注＋偏态型2注＋纯随机型1注。</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-<button onclick="generate('stats')">📊 统计型五注</button>
-<button onclick="generate('偏态')">🎲 偏态型五注</button>
-<button onclick="generate('random')">🍀 纯随机五注</button>
+<button onclick="generate('stats')">📊 统计型5注</button>
+<button onclick="generate('偏态')">🎲 偏态型5注</button>
+<button onclick="generate('random')">🍀 纯随机型5注</button>
+<button onclick="generate('combined')">⭐ 综合选号5注</button>
 </div>
-<div id="modeInfo" class="status">默认展示：统计型、偏态型与纯随机型可分别生成。</div>
+<div id="modeInfo" class="status">请选择一种模式；综合选号按统计2注、偏态2注、随机1注组成。</div>
 <div id="numbers"></div>
 </section>
 
@@ -123,23 +124,28 @@ function skewSet(redFreq,blueFreq){
  return {reds,blue:bOrder[Math.floor(Math.random()*Math.min(8,bOrder.length))]};
 }
 function renderTickets(tickets,mode){
- const title=mode==="stats"?"统计型":mode==="偏态"?"偏态型":"纯随机型";
- document.getElementById("modeInfo").textContent=title+"：共5注。"+(mode==="stats"?"按已载入历史红蓝球频次作加权抽样，并非预测。":mode==="偏态"?"优先抽取历史低频红球，偏向奇数较多的结构。":"所有红球与蓝球均匀随机抽取，不使用历史数据。");
+ const title=mode==="stats"?"统计型":mode==="偏态"?"偏态型":mode==="random"?"纯随机型":"综合选号";
+ const descriptions={
+  stats:"按已载入历史红蓝球频次作加权抽样，并非预测。",
+  偏态:"优先抽取历史低频红球，偏向奇数较多的结构。",
+  random:"所有红球与蓝球均匀随机抽取，不使用历史数据。",
+  combined:"由统计型2注、偏态型2注、纯随机型1注组成。"
+ };
+ document.getElementById("modeInfo").textContent=title+"：共5注。"+descriptions[mode];
  document.getElementById("numbers").innerHTML=tickets.map((t,i)=>
-  `<div class="group"><strong>第${i+1}注</strong>${t.reds.map(n=>`<span class="ball">${String(n).padStart(2,"0")}</span>`).join("")}<span class="ball blue">${String(t.blue).padStart(2,"0")}</span></div>`
+  `<div class="group"><strong>第${i+1}注</strong><small style="width:48px">${t.kind||""}</small>${t.reds.map(n=>`<span class="ball">${String(n).padStart(2,"0")}</span>`).join("")}<span class="ball blue">${String(t.blue).padStart(2,"0")}</span></div>`
  ).join("");
+}
+function makeTicket(kind,rows,red,blue){
+ if(kind==="stats"&&rows.length)return {...balancedStatsSet(red,blue),kind:"统计"};
+ if(kind==="偏态"&&rows.length)return {...skewSet(red,blue),kind:"偏态"};
+ return {reds:pick(Array.from({length:33},(_,j)=>j+1),6),blue:Math.floor(Math.random()*16)+1,kind:kind==="random"?"随机":kind==="stats"?"统计*":"偏态*"};
 }
 function generate(mode="stats"){
  const {rows,red,blue}=frequencyData();
- let tickets=[];
- for(let i=0;i<5;i++){
-  let t;
-  if(mode==="stats"&&rows.length)t=balancedStatsSet(red,blue);
-  else if(mode==="偏态"&&rows.length)t=skewSet(red,blue);
-  else t={reds:pick(Array.from({length:33},(_,j)=>j+1),6),blue:Math.floor(Math.random()*16)+1};
-  tickets.push(t);
- }
- renderTickets(tickets,mode==="stats"?"stats":mode);
+ let kinds=mode==="combined"?["stats","stats","偏态","偏态","random"]:[mode,mode,mode,mode,mode];
+ const tickets=kinds.map(kind=>makeTicket(kind,rows,red,blue));
+ renderTickets(tickets,mode);
 }
 function allDraws(){
  const map=new Map();
@@ -195,7 +201,7 @@ function render(){
  `<p>已载入 <b>${rows.length}</b> 期数据</p><p>红球出现较多：${top.map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>
  <p>蓝球出现较多：${bc.map((v,n)=>({n,v})).slice(1).sort((a,b)=>b.v-a.v).slice(0,5).map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>`;
 }
-generate("stats");render();loadCloudDraws();
+render();loadCloudDraws();
 </script>
 </body>
 </html>
