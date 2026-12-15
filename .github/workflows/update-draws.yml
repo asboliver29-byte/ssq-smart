@@ -1,0 +1,34 @@
+name: Update 双色球 draw data
+
+on:
+  schedule:
+    # 北京时间开奖日晚间多次检查（UTC 时间）
+    - cron: "30 13,14,15 * * 2,4,0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Fetch and validate official results
+        run: python scripts/update_draws.py
+      - name: Commit updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/draws.json
+          if git diff --cached --quiet; then
+            echo "No data changes."
+          else
+            git commit -m "Update official 双色球 draw data"
+            git push
+          fi
