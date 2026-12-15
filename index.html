@@ -1,0 +1,120 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双色球智能统计选号系统</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#263247;font-family:Arial,"Microsoft YaHei",sans-serif}
+header{background:#b51f2b;color:white;padding:22px 16px;text-align:center}
+header h1{font-size:23px;margin:0 0 8px}
+header p{margin:0;font-size:13px;opacity:.9}
+main{max-width:900px;margin:20px auto;padding:0 14px}
+.card{background:white;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 12px #17243a0d}
+h2{font-size:18px;margin:0 0 14px}
+button{border:0;border-radius:9px;background:#b51f2b;color:white;padding:12px 18px;font-size:15px;cursor:pointer}
+button.secondary{background:#edf0f5;color:#263247}
+.ball{display:inline-flex;width:35px;height:35px;border-radius:50%;align-items:center;justify-content:center;color:white;font-weight:bold;margin:3px;background:#d52d3a}
+.blue{background:#2472c8}
+.group{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:12px 0}
+.group strong{width:48px;font-size:13px}
+small,.muted{color:#8490a3}
+input{padding:10px;border:1px solid #d8deea;border-radius:8px;width:100%;margin:5px 0 12px;font-size:15px}
+footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+<h1>双色球智能统计选号系统</h1>
+<p>历史统计 · 号码分析 · 智能生成五注</p>
+</header>
+<main>
+<section class="card">
+<h2>🎯 智能选号</h2>
+<p class="muted">每次生成3注均衡型＋2注偏态型，仅供统计参考。</p>
+<div id="numbers"></div>
+<button onclick="generate()">重新生成五注</button>
+</section>
+
+<section class="card">
+<h2>📊 历史数据统计</h2>
+<div id="stats">目前尚未导入真实历史开奖数据。</div>
+</section>
+
+<section class="card">
+<h2>📝 录入开奖结果</h2>
+<p class="muted">红球填写6个号码，蓝球填写1个号码，号码之间用空格分开。</p>
+<label>期号</label>
+<input id="issue" placeholder="例如：2026144">
+<label>红球号码</label>
+<input id="red" placeholder="例如：02 08 15 16 23 32">
+<label>蓝球号码</label>
+<input id="blue" placeholder="例如：03">
+<button onclick="addDraw()">保存开奖结果</button>
+<button class="secondary" onclick="clearData()">清空本机数据</button>
+<p id="message" class="muted"></p>
+</section>
+
+<section class="card">
+<h2>📚 已录入开奖记录</h2>
+<div id="history">暂无记录</div>
+</section>
+</main>
+<footer>本工具仅作历史统计与娱乐参考。彩票开奖结果随机，请理性购彩。</footer>
+<script>
+let draws=JSON.parse(localStorage.getItem("ssq_draws")||"[]");
+function pick(arr,n){
+ let a=[...arr],out=[];
+ while(out.length<n){let i=Math.floor(Math.random()*a.length);out.push(a.splice(i,1)[0])}
+ return out.sort((x,y)=>x-y);
+}
+function generate(){
+ let html="";
+ for(let i=0;i<5;i++){
+  let reds;
+  if(i<3) reds=pick(Array.from({length:33},(_,j)=>j+1),6);
+  else if(i===3) reds=pick(Array.from({length:33},(_,j)=>j+1).filter(x=>x%2===1),6);
+  else reds=pick(Array.from({length:16},(_,j)=>j+1),6);
+  let blue=Math.floor(Math.random()*16)+1;
+  html+=`<div class="group"><strong>第${i+1}注</strong>${reds.map(n=>`<span class="ball">${String(n).padStart(2,"0")}</span>`).join("")}<span class="ball blue">${String(blue).padStart(2,"0")}</span></div>`;
+ }
+ document.getElementById("numbers").innerHTML=html;
+}
+function addDraw(){
+ let issue=document.getElementById("issue").value.trim();
+ let red=document.getElementById("red").value.trim().split(/\s+/).map(Number);
+ let blue=Number(document.getElementById("blue").value.trim());
+ if(!issue||red.length!==6||red.some(n=>!Number.isInteger(n)||n<1||n>33)||new Set(red).size!==6||!Number.isInteger(blue)||blue<1||blue>16){
+  document.getElementById("message").textContent="请检查期号、6个不重复的红球（01–33）和蓝球（01–16）。";return;
+ }
+ if(draws.some(d=>d.issue===issue)){
+  document.getElementById("message").textContent="这个期号已经录入过了。";return;
+ }
+ draws.unshift({issue,red:red.sort((a,b)=>a-b),blue});
+ localStorage.setItem("ssq_draws",JSON.stringify(draws));
+ document.getElementById("message").textContent="保存成功！";
+ render();
+}
+function clearData(){
+ if(confirm("确定清空本机保存的全部开奖记录吗？")){
+ draws=[];localStorage.removeItem("ssq_draws");render();
+ }
+}
+function render(){
+ document.getElementById("history").innerHTML=draws.length?draws.map(d=>
+ `<p><b>${d.issue}</b>　${d.red.map(n=>String(n).padStart(2,"0")).join(" ")} + <span style="color:#2472c8">${String(d.blue).padStart(2,"0")}</span></p>`
+ ).join(""):"暂无记录";
+ if(!draws.length){document.getElementById("stats").textContent="目前尚未导入真实历史开奖数据。";return}
+ let counts=Array(34).fill(0),bc=Array(17).fill(0);
+ draws.forEach(d=>{d.red.forEach(n=>counts[n]++);bc[d.blue]++});
+ let top=counts.map((v,n)=>({n,v})).slice(1).sort((a,b)=>b.v-a.v).slice(0,8);
+ document.getElementById("stats").innerHTML=
+ `<p>已录入 <b>${draws.length}</b> 期</p><p>红球出现较多：${top.map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>
+ <p>蓝球出现较多：${bc.map((v,n)=>({n,v})).slice(1).sort((a,b)=>b.v-a.v).slice(0,5).map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>`;
+}
+generate();render();
+</script>
+</body>
+</html>
