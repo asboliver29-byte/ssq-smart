@@ -4,8 +4,7 @@ import re
 from datetime import datetime, timezone, date
 from urllib.request import Request, urlopen
 
-# 官方接口在 GitHub Actions 运行环境返回 HTTP 403。
-# 暂改用公开 GitHub 镜像；镜像项目说明其 2013 年至今数据来自福彩官网公告接口。
+# GitHub Actions 运行环境访问福彩官网接口返回 HTTP 403，暂使用公开历史数据镜像。
 MIRROR = "https://raw.githubusercontent.com/Robot20200229/ssq/main/data/{year}.json"
 OUT = "data/draws.json"
 YEARS = (2024, 2025, 2026)
@@ -17,18 +16,18 @@ def fetch_json(url):
 
 def validate_record(item, year):
     issue = str(item.get("code", ""))
-    if not re.fullmatch(r"\\d{7}", issue) or int(issue[:4]) != year:
-        raise ValueError("期号格式或年份不正确")
+    if not re.fullmatch(r"\d{7}", issue) or int(issue[:4]) != year:
+        raise ValueError(f"期号格式或年份不正确：{issue!r}（预期年份 {year}）")
     red = item.get("red")
     blue = item.get("blue")
     if not isinstance(red, list) or len(red) != 6:
-        raise ValueError("红球数量不是6个")
+        raise ValueError(f"红球数量不是6个：{issue}")
     red = [int(n) for n in red]
     if len(set(red)) != 6 or any(n < 1 or n > 33 for n in red) or red != sorted(red):
-        raise ValueError("红球范围、重复或排序校验失败")
+        raise ValueError(f"红球范围、重复或排序校验失败：{issue}")
     blue = int(blue)
     if not 1 <= blue <= 16:
-        raise ValueError("蓝球超出1至16")
+        raise ValueError(f"蓝球超出1至16：{issue}")
     draw_date = date.fromisoformat(str(item.get("date", "")))
     return {"issue": issue, "date": draw_date.isoformat(), "red": red, "blue": blue}
 
@@ -57,7 +56,7 @@ def main():
 
     os.makedirs("data", exist_ok=True)
     result = {
-        "source": "Robot20200229/ssq 公共数据镜像（项目说明：2013年至今数据源为中国福利彩票官网公告接口）",
+        "source": "Robot20200229/ssq 公共数据镜像（非官方发布渠道，数据需以福彩公告核对）",
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "latest_issue": all_draws[0]["issue"],
         "draws": all_draws
