@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -23,6 +22,7 @@ button.secondary{background:#edf0f5;color:#263247}
 small,.muted{color:#8490a3}
 input{padding:10px;border:1px solid #d8deea;border-radius:8px;width:100%;margin:5px 0 12px;font-size:15px}
 footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
+.status{font-size:13px;padding:9px 11px;background:#f0f5ff;border-radius:8px;margin-top:10px;color:#36527b}
 </style>
 </head>
 <body>
@@ -39,12 +39,18 @@ footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
 </section>
 
 <section class="card">
-<h2>📊 历史数据统计</h2>
-<div id="stats">目前尚未导入真实历史开奖数据。</div>
+<h2>📡 开奖数据自动同步</h2>
+<div id="syncStatus" class="status">正在读取云端开奖数据……</div>
+<button class="secondary" onclick="loadCloudDraws()">立即检查更新</button>
 </section>
 
 <section class="card">
-<h2>📝 录入开奖结果</h2>
+<h2>📊 历史数据统计</h2>
+<div id="stats">正在读取历史数据……</div>
+</section>
+
+<section class="card">
+<h2>📝 手动录入开奖结果</h2>
 <p class="muted">红球填写6个号码，蓝球填写1个号码，号码之间用空格分开。</p>
 <label>期号</label>
 <input id="issue" placeholder="例如：2026144">
@@ -59,12 +65,13 @@ footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
 
 <section class="card">
 <h2>📚 已录入开奖记录</h2>
-<div id="history">暂无记录</div>
+<div id="history">正在读取……</div>
 </section>
 </main>
 <footer>本工具仅作历史统计与娱乐参考。彩票开奖结果随机，请理性购彩。</footer>
 <script>
 let draws=JSON.parse(localStorage.getItem("ssq_draws")||"[]");
+let cloudDraws=[];
 function pick(arr,n){
  let a=[...arr],out=[];
  while(out.length<n){let i=Math.floor(Math.random()*a.length);out.push(a.splice(i,1)[0])}
@@ -82,6 +89,27 @@ function generate(){
  }
  document.getElementById("numbers").innerHTML=html;
 }
+function allDraws(){
+ const map=new Map();
+ [...cloudDraws,...draws].forEach(d=>map.set(String(d.issue),d));
+ return [...map.values()].sort((a,b)=>String(b.issue).localeCompare(String(a.issue)));
+}
+async function loadCloudDraws(){
+ const status=document.getElementById("syncStatus");
+ status.textContent="正在读取 GitHub 自动更新的开奖数据……";
+ try{
+  const response=await fetch("./data/draws.json?ts="+Date.now(),{cache:"no-store"});
+  if(!response.ok) throw new Error("云端数据尚未生成（HTTP "+response.status+"）");
+  const data=await response.json();
+  if(!Array.isArray(data.draws)) throw new Error("数据格式不正确");
+  cloudDraws=data.draws.filter(d=>d.issue&&Array.isArray(d.red)&&d.red.length===6&&Number.isInteger(Number(d.blue))&&Number(d.blue)>=1&&Number(d.blue)<=16);
+  status.textContent="云端数据已载入："+cloudDraws.length+"期；最近更新："+(data.updated_at||"时间未知")+"；最新期号："+(cloudDraws[0]?.issue||"未知")+"。";
+  render();
+ }catch(e){
+  status.textContent="暂时无法读取自动同步数据："+e.message+"。可以稍后再试；本机手动记录仍保留。";
+  render();
+ }
+}
 function addDraw(){
  let issue=document.getElementById("issue").value.trim();
  let red=document.getElementById("red").value.trim().split(/\s+/).map(Number);
@@ -89,32 +117,33 @@ function addDraw(){
  if(!issue||red.length!==6||red.some(n=>!Number.isInteger(n)||n<1||n>33)||new Set(red).size!==6||!Number.isInteger(blue)||blue<1||blue>16){
   document.getElementById("message").textContent="请检查期号、6个不重复的红球（01–33）和蓝球（01–16）。";return;
  }
- if(draws.some(d=>d.issue===issue)){
+ if(allDraws().some(d=>String(d.issue)===issue)){
   document.getElementById("message").textContent="这个期号已经录入过了。";return;
  }
  draws.unshift({issue,red:red.sort((a,b)=>a-b),blue});
  localStorage.setItem("ssq_draws",JSON.stringify(draws));
- document.getElementById("message").textContent="保存成功！";
+ document.getElementById("message").textContent="保存成功（仅保存在当前浏览器）。";
  render();
 }
 function clearData(){
- if(confirm("确定清空本机保存的全部开奖记录吗？")){
+ if(confirm("确定清空本机保存的全部手动录入开奖记录吗？云端数据不会删除。")){
  draws=[];localStorage.removeItem("ssq_draws");render();
  }
 }
 function render(){
- document.getElementById("history").innerHTML=draws.length?draws.map(d=>
- `<p><b>${d.issue}</b>　${d.red.map(n=>String(n).padStart(2,"0")).join(" ")} + <span style="color:#2472c8">${String(d.blue).padStart(2,"0")}</span></p>`
+ const rows=allDraws();
+ document.getElementById("history").innerHTML=rows.length?rows.slice(0,100).map(d=>
+ `<p><b>${d.issue}</b>　${d.date||""}　${d.red.map(n=>String(n).padStart(2,"0")).join(" ")} + <span style="color:#2472c8">${String(d.blue).padStart(2,"0")}</span></p>`
  ).join(""):"暂无记录";
- if(!draws.length){document.getElementById("stats").textContent="目前尚未导入真实历史开奖数据。";return}
+ if(!rows.length){document.getElementById("stats").textContent="目前尚未载入真实历史开奖数据。";return}
  let counts=Array(34).fill(0),bc=Array(17).fill(0);
- draws.forEach(d=>{d.red.forEach(n=>counts[n]++);bc[d.blue]++});
+ rows.forEach(d=>{d.red.forEach(n=>{if(n>=1&&n<=33)counts[n]++});bc[Number(d.blue)]++});
  let top=counts.map((v,n)=>({n,v})).slice(1).sort((a,b)=>b.v-a.v).slice(0,8);
  document.getElementById("stats").innerHTML=
- `<p>已录入 <b>${draws.length}</b> 期</p><p>红球出现较多：${top.map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>
+ `<p>已载入 <b>${rows.length}</b> 期数据</p><p>红球出现较多：${top.map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>
  <p>蓝球出现较多：${bc.map((v,n)=>({n,v})).slice(1).sort((a,b)=>b.v-a.v).slice(0,5).map(x=>String(x.n).padStart(2,"0")+"（"+x.v+"次）").join("、")}</p>`;
 }
-generate();render();
+generate();render();loadCloudDraws();
 </script>
 </body>
 </html>
