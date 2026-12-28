@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>超级大乐透智能混合选号系统</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f9;color:#263247;font-family:Arial,"Microsoft YaHei",sans-serif}
+header{background:#176b55;color:white;padding:22px 16px;text-align:center}header h1{font-size:23px;margin:0 0 8px}header p{margin:0;font-size:13px;opacity:.9}
+main{max-width:920px;margin:20px auto;padding:0 14px}.card{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 12px #17243a0d}
+h2{font-size:18px;margin:0 0 14px}button{border:0;border-radius:9px;background:#176b55;color:white;padding:12px 18px;font-size:15px;cursor:pointer;margin:4px 4px 4px 0}button.secondary{background:#edf0f5;color:#263247}
+.ball{display:inline-flex;width:35px;height:35px;border-radius:50%;align-items:center;justify-content:center;color:white;font-weight:bold;margin:3px;background:#d52d3a;font-size:14px}
+.ball.back{background:#2472c8!important;border:0!important}.group{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:12px 0}.group strong{width:48px;font-size:13px}.group small{width:65px;color:#8490a3}.muted{color:#8490a3}.status{font-size:13px;padding:9px 11px;background:#f0f5ff;border-radius:8px;margin:10px 0;color:#36527b}
+.legend{font-size:12px;color:#68758a;margin:8px 0 12px}.legend .ball{width:19px;height:19px;font-size:10px;vertical-align:middle}.actions{margin-top:12px}input{padding:10px;border:1px solid #d8deea;border-radius:8px;width:100%;margin:5px 0 12px;font-size:15px}.record{border-top:1px solid #edf0f5;padding:10px 0;font-size:13px}.record div{margin-top:5px}footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}a{color:#176b55}
+</style></head><body>
+<header><h1>超级大乐透智能混合选号系统</h1><p>历史统计 · 50%统计＋50%随机 · 开奖跟踪</p></header>
+<main>
+<section class="card"><h2>🎯 大乐透混合选号</h2><p class="muted">前区01–35选5个，后区01–12选2个。每次生成5注；前区轮换2统计＋3随机、3统计＋2随机，整体接近50%；后区每注1统计＋1随机。</p>
+<button onclick="generateDlt()">⭐ 生成混合选号5注</button><div id="modeInfo" class="status">正在准备历史开奖数据……</div><div id="numbers"></div></section>
+<section class="card"><h2>📡 开奖数据自动同步</h2><div id="syncStatus" class="status">正在读取大乐透历史开奖数据……</div><button class="secondary" onclick="loadDltDraws()">立即检查更新</button></section>
+<section class="card"><h2>📊 历史数据统计</h2><div id="stats">正在读取……</div></section>
+<section class="card"><h2>📝 手动录入开奖结果</h2><p class="muted">前区填写5个不重复号码，后区填写2个不重复号码。</p>
+<label>期号</label><input id="issue" placeholder="例如：26149"><label>前区号码</label><input id="front" placeholder="例如：03 08 15 22 31"><label>后区号码</label><input id="back" placeholder="例如：02 11"><button onclick="addDltDraw()">保存开奖结果</button><button class="secondary" onclick="clearDltData()">清空本机手动数据</button><p id="message" class="muted"></p></section>
+<section class="card"><h2>📚 最近开奖记录</h2><div id="history">正在读取……</div></section>
+<section class="card" id="tracking"><h2>📈 大乐透选号跟踪</h2></section>
+</main><footer>数据来源：500.com公开历史数据镜像，开奖结果请以中国体育彩票官方公告为准。本工具仅作统计和娱乐参考，不预测开奖结果，请理性购彩。<p><a href="./index.html">返回双色球选号系统</a></p></footer>
+<script>
+let dltManual=JSON.parse(localStorage.getItem("dlt_manual_draws")||"[]");window.dltDraws=[];
+const padD=n=>String(n).padStart(2,"0");
+function allDlt(){const m=new Map();[...window.dltDraws,...dltManual].forEach(d=>m.set(String(d.issue),d));return [...m.values()].sort((a,b)=>String(b.issue).localeCompare(String(a.issue)))}
+async function loadDltDraws(){
+ const st=document.getElementById("syncStatus");st.textContent="正在读取本项目数据……";
+ try{
+  let data=null;try{const r=await fetch("./data/dlt.json?ts="+Date.now(),{cache:"no-store"});if(r.ok)data=await r.json()}catch(_){}
+  let list=data?.draws||data;
+  if(!Array.isArray(list)||!list.length){
+   const r=await fetch("https://raw.githubusercontent.com/yangxb919/lottery-data/main/data/dlt.json?ts="+Date.now(),{cache:"no-store"});
+   if(!r.ok)throw new Error("历史数据源暂时无法访问");list=await r.json();
+  }
+  window.dltDraws=list.map(d=>({issue:String(d.issue),date:d.date||"",front:(d.front||[]).map(Number),back:(d.back||[]).map(Number)})).filter(d=>/^\d{5,7}$/.test(d.issue)&&d.front.length===5&&d.back.length===2&&new Set(d.front).size===5&&new Set(d.back).size===2&&d.front.every(n=>n>=1&&n<=35)&&d.back.every(n=>n>=1&&n<=12));
+  if(!window.dltDraws.length)throw new Error("没有通过号码格式校验的记录");
+  st.textContent="已载入 "+window.dltDraws.length+" 期历史数据；最新期号："+window.dltDraws[0].issue+"（"+window.dltDraws[0].date+"）。数据以官方公告为准。";
+  renderDlt();if(window.refreshDltTracking)window.refreshDltTracking();
+ }catch(e){st.textContent="同步暂不可用："+e.message+"。可稍后重试；手动录入数据仍保留。";renderDlt()}
+}
+function renderDlt(){
+ const rows=allDlt();document.getElementById("history").innerHTML=rows.length?rows.slice(0,40).map(d=>'<p><b>'+d.issue+'</b>　'+d.date+'　'+d.front.map(padD).join(" ")+' + <span style="color:#2472c8">'+d.back.map(padD).join(" ")+'</span></p>').join(""):"暂无记录";
+ if(!rows.length){document.getElementById("stats").textContent="暂无历史数据";return}
+ const fc=Array(36).fill(0),bc=Array(13).fill(0);rows.forEach(d=>{d.front.forEach(n=>fc[n]++);d.back.forEach(n=>bc[n]++)});
+ const top=(a,max,k)=>a.map((v,n)=>({n,v})).slice(1,max+1).sort((x,y)=>y.v-x.v).slice(0,k).map(x=>padD(x.n)+"（"+x.v+"次）").join("、");
+ document.getElementById("stats").innerHTML='<p>已载入 <b>'+rows.length+'</b> 期</p><p>前区高频号码：'+top(fc,35,8)+'</p><p>后区高频号码：'+top(bc,12,5)+'</p>';
+}
+function addDltDraw(){
+ const issue=document.getElementById("issue").value.trim(),front=document.getElementById("front").value.trim().split(/\s+/).map(Number),back=document.getElementById("back").value.trim().split(/\s+/).map(Number);
+ if(!issue||front.length!==5||back.length!==2||front.some(n=>!Number.isInteger(n)||n<1||n>35)||back.some(n=>!Number.isInteger(n)||n<1||n>12)||new Set(front).size!==5||new Set(back).size!==2){document.getElementById("message").textContent="请检查期号、前区5个不重复号码（01–35）和后区2个不重复号码（01–12）。";return}
+ if(allDlt().some(d=>d.issue===issue)){document.getElementById("message").textContent="该期号已存在。";return}
+ dltManual.unshift({issue,date:"手动录入",front:front.sort((a,b)=>a-b),back:back.sort((a,b)=>a-b)});localStorage.setItem("dlt_manual_draws",JSON.stringify(dltManual));document.getElementById("message").textContent="已保存到当前浏览器。";renderDlt();if(window.refreshDltTracking)window.refreshDltTracking();
+}
+function clearDltData(){if(confirm("确定清空本机手动录入的大乐透数据？云端数据不会删除。")){dltManual=[];localStorage.removeItem("dlt_manual_draws");renderDlt()}}
+renderDlt();
+</script><script src="./dlt-algorithm.js?v=1"></script><script>loadDltDraws();</script>
+</body></html>
