@@ -1,6 +1,10 @@
-name: Update 双色球 draw data
+name: Update 双色球 and 大乐透 draw data
 
 on:
+  push:
+    paths:
+      - "scripts/update_dlt.py"
+      - ".github/workflows/update-draws.yml"
   schedule:
     # 北京时间开奖日晚间多次检查（UTC 时间）
     - cron: "30 13,14,15 * * 2,4,0"
@@ -21,9 +25,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Fetch and validate official results
+      - name: Fetch and validate 双色球 results
         run: python scripts/update_draws.py
-      - name: Fetch and validate 大乐透 results
+      - name: Fetch and validate 大乐透 results from China Sports Lottery public endpoint
         run: python scripts/update_dlt.py
       - name: Commit updated data
         run: |
