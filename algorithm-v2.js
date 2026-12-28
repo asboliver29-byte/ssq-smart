@@ -1,4 +1,4 @@
-/* ssq-smart V2.0 — 综合选号与开奖跟踪 */
+/* ssq-smart V2.1 — 每注50%统计＋50%随机混合选号 */
 (() => {
   "use strict";
   const STORE = "ssq_ticket_sets_v2";
@@ -73,32 +73,29 @@
       + (Math.max(...z)>=4?1.0:Math.max(...z)===3?.25:0)
       + (consecutive>0?.45:0) + (sum<78||sum>126?.55:0);
   }
-  function candidate(type, m) {
-    const red = weightedSample(type==="stats"?m.stat:m.cold,6);
-    const bWeights = type==="stats"?m.blueStat:m.blueCold;
-    const blue = weightedSample(bWeights,1)[0];
-    const base = red.reduce((s,n)=>s+Math.log((type==="stats"?m.stat:m.cold)[n]),0);
-    return {reds:red,blue,kind:type==="stats"?"统计均衡":"偏态探索",_score:base+structureScore(red,type)};
+  function mixedCandidate(m, used, usedBlue, index) {
+    const statReds = weightedSample(m.stat, 3);
+    const randomReds = sample(nums(1,33).filter(n => !statReds.includes(n)), 3);
+    const red = [...statReds, ...randomReds].sort((x,y)=>x-y);
+    const blue = index % 2 === 0 ? weightedSample(m.blueStat, 1)[0] : 1 + Math.floor(Math.random()*16);
+    const statScore = statReds.reduce((sum,n)=>sum+Math.log(m.stat[n]),0);
+    const maxOverlap = used.reduce((v,t)=>Math.max(v,overlap(red,t.reds)),0);
+    const bluePenalty = usedBlue.includes(blue) ? 1.2 : 0;
+    return {reds:red,blue,kind:"统计3＋随机3",_score:statScore+structureScore(red,"stats")-maxOverlap*1.65-bluePenalty};
   }
-  function chooseDiverse(type,m,used,usedBlue) {
+  function chooseMixed(m, used, usedBlue, index) {
     let best=null, bestScore=-Infinity;
     for(let i=0;i<700;i++){
-      const c=candidate(type,m);
+      const c=mixedCandidate(m,used,usedBlue,index);
       const maxOverlap=used.reduce((v,t)=>Math.max(v,overlap(c.reds,t.reds)),0);
-      const bluePenalty=usedBlue.includes(c.blue)?1.2:0;
-      const score=c._score-maxOverlap*1.65-bluePenalty;
-      if(maxOverlap<=3 && score>bestScore){best=c;bestScore=score;}
+      if(maxOverlap<=3 && c._score>bestScore){best=c;bestScore=c._score;}
     }
-    if(!best) best=candidate(type,m);
+    if(!best) best=mixedCandidate(m,used,usedBlue,index);
     delete best._score;
     return best;
   }
-  function makeRandom() {
-    return {reds:sample(nums(1,33),6),blue:1+Math.floor(Math.random()*16),kind:"独立随机"};
-  }
-  function renderV2(tickets, mode="combined") {
-    const labels={combined:"综合选号：统计均衡2注＋偏态探索2注＋独立随机1注。",stats:"统计型5注：以长期频率、近30/50/100期走势和遗漏作加权参考。", "偏态":"偏态型5注：提高低频及遗漏较久号码的入选权重，并探索非均衡结构。",random:"纯随机型5注：红球和蓝球均匀随机抽取。"};
-    $("modeInfo").textContent = "V2.0 "+(labels[mode]||labels.combined)+" 仅作组合参考，不代表预测。";
+  function renderV2(tickets) {
+    $("modeInfo").textContent = "V2.1混合选号：每注红球3个统计加权＋3个随机；5注蓝球采用3统计＋2随机。仅作组合参考，不代表预测。";
     $("numbers").innerHTML = tickets.map((t,i)=>
       '<div class="group"><strong>第'+(i+1)+'注</strong><small style="width:70px">'+t.kind+'</small>'+
       t.reds.map(n=>'<span class="ball">'+pad(n)+'</span>').join('')+
@@ -107,26 +104,11 @@
     '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button onclick="saveV2Tickets()">保存这5注并跟踪</button><button class="secondary" onclick="copyV2Tickets()">复制号码</button></div>'+
     '<p class="muted" style="font-size:12px">保存后会在下一期开奖数据同步时自动核对；记录保存在当前浏览器。</p>';
   }
-  window.generate = function(mode="combined") {
-    const m=getMetrics(), used=[], usedBlue=[];
-    const tickets=[];
-    if(mode==="combined") {
-      for(let i=0;i<2;i++){const t=chooseDiverse("stats",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-      for(let i=0;i<2;i++){const t=chooseDiverse("skew",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-      tickets.push(makeRandom());
-    } else if(mode==="stats" || mode==="偏态") {
-      const type=mode==="stats"?"stats":"skew";
-      for(let i=0;i<5;i++){const t=chooseDiverse(type,m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-    } else if(mode==="random") {
-      for(let i=0;i<5;i++) tickets.push(makeRandom());
-    } else {
-      for(let i=0;i<2;i++){const t=chooseDiverse("stats",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-      for(let i=0;i<2;i++){const t=chooseDiverse("skew",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-      tickets.push(makeRandom());
-      mode="combined";
-    }
+  window.generate = function() {
+    const m=getMetrics(), used=[], usedBlue=[], tickets=[];
+    for(let i=0;i<5;i++){const t=chooseMixed(m,used,usedBlue,i);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
     currentTickets=tickets.map(t=>({reds:t.reds.slice(),blue:t.blue,kind:t.kind}));
-    renderV2(currentTickets,mode);
+    renderV2(currentTickets);
   };
   window.saveV2Tickets = function() {
     if(currentTickets.length!==5){alert("请先生成综合选号5注。");return;}
@@ -171,7 +153,7 @@
     const ticketCount=checked.reduce((n,s)=>n+s.tickets.length,0);
     const redHits=checked.reduce((n,s)=>n+s.tickets.reduce((a,t)=>a+(t.redHits||0),0),0);
     const blueHits=checked.reduce((n,s)=>n+s.tickets.filter(t=>t.blueHit).length,0);
-    panel.innerHTML='<h2>📈 V2.0 选号跟踪与开奖核对</h2>'+
+    panel.innerHTML='<h2>📈 V2.1 选号跟踪与开奖核对</h2>'+
       '<p>已保存 '+savedSets.length+' 组（共'+(savedSets.length*5)+'注）；待开奖 '+pending.length+' 组；已核对 '+checked.length+' 组。</p>'+
       '<p>已核对样本：红球累计命中 '+redHits+' 个；蓝球命中 '+blueHits+' 注。这里只记录命中，不自动推算奖金。</p>'+
       (savedSets.length?savedSets.slice(0,12).map(s=>{
@@ -199,7 +181,7 @@
   // 旧页面首次加载已发起的数据请求可能早于本脚本；延迟核对一次。
   setTimeout(settleRecords,1200);
   const header=document.querySelector("header p");
-  if(header)header.textContent="V2.0 综合选号 · 统计分析 · 偏态探索 · 开奖跟踪";
+  if(header)header.textContent="V2.1 混合选号 · 统计＋随机 · 开奖跟踪";
   const title=document.querySelector("header h1");
-  if(title)title.textContent="双色球智能选号系统 V2.0";
+  if(title)title.textContent="双色球智能选号系统 V2.1";
 })();
