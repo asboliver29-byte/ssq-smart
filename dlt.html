@@ -30,10 +30,7 @@ async function loadDltDraws(){
  try{
   let data=null;try{const r=await fetch("./data/dlt.json?ts="+Date.now(),{cache:"no-store"});if(r.ok)data=await r.json()}catch(_){}
   let list=data?.draws||data;
-  if(!Array.isArray(list)||!list.length){
-   const r=await fetch("https://raw.githubusercontent.com/yangxb919/lottery-data/main/data/dlt.json?ts="+Date.now(),{cache:"no-store"});
-   if(!r.ok)throw new Error("历史数据源暂时无法访问");list=await r.json();
-  }
+  if(!Array.isArray(list)||!list.length)throw new Error("自动同步的历史数据暂未生成，请稍后重试或以官方开奖公告为准");
   window.dltDraws=list.map(d=>({issue:String(d.issue),date:d.date||"",front:(d.front||[]).map(Number),back:(d.back||[]).map(Number)})).filter(d=>/^\d{5,7}$/.test(d.issue)&&d.front.length===5&&d.back.length===2&&new Set(d.front).size===5&&new Set(d.back).size===2&&d.front.every(n=>n>=1&&n<=35)&&d.back.every(n=>n>=1&&n<=12));
   if(!window.dltDraws.length)throw new Error("没有通过号码格式校验的记录");
   st.textContent="已载入 "+window.dltDraws.length+" 期历史数据；最新期号："+window.dltDraws[0].issue+"（"+window.dltDraws[0].date+"）。数据以官方公告为准。";
