@@ -96,8 +96,9 @@
   function makeRandom() {
     return {reds:sample(nums(1,33),6),blue:1+Math.floor(Math.random()*16),kind:"独立随机"};
   }
-  function renderV2(tickets) {
-    $("modeInfo").textContent = "V2.0 综合选号：统计均衡2注＋偏态探索2注＋独立随机1注。参考近3年频率、近30/50/100期走势及遗漏；仅用于组合分散，不代表预测。";
+  function renderV2(tickets, mode="combined") {
+    const labels={combined:"综合选号：统计均衡2注＋偏态探索2注＋独立随机1注。",stats:"统计型5注：以长期频率、近30/50/100期走势和遗漏作加权参考。", "偏态":"偏态型5注：提高低频及遗漏较久号码的入选权重，并探索非均衡结构。",random:"纯随机型5注：红球和蓝球均匀随机抽取。"};
+    $("modeInfo").textContent = "V2.0 "+(labels[mode]||labels.combined)+" 仅作组合参考，不代表预测。";
     $("numbers").innerHTML = tickets.map((t,i)=>
       '<div class="group"><strong>第'+(i+1)+'注</strong><small style="width:70px">'+t.kind+'</small>'+
       t.reds.map(n=>'<span class="ball">'+pad(n)+'</span>').join('')+
@@ -107,17 +108,25 @@
     '<p class="muted" style="font-size:12px">保存后会在下一期开奖数据同步时自动核对；记录保存在当前浏览器。</p>';
   }
   window.generate = function(mode="combined") {
-    if(mode!=="combined") {
-      const oldGenerate = window.__ssqOldGenerate;
-      if(typeof oldGenerate==="function") return oldGenerate(mode);
-    }
     const m=getMetrics(), used=[], usedBlue=[];
     const tickets=[];
-    for(let i=0;i<2;i++){const t=chooseDiverse("stats",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-    for(let i=0;i<2;i++){const t=chooseDiverse("skew",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-    tickets.push(makeRandom());
+    if(mode==="combined") {
+      for(let i=0;i<2;i++){const t=chooseDiverse("stats",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
+      for(let i=0;i<2;i++){const t=chooseDiverse("skew",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
+      tickets.push(makeRandom());
+    } else if(mode==="stats" || mode==="偏态") {
+      const type=mode==="stats"?"stats":"skew";
+      for(let i=0;i<5;i++){const t=chooseDiverse(type,m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
+    } else if(mode==="random") {
+      for(let i=0;i<5;i++) tickets.push(makeRandom());
+    } else {
+      for(let i=0;i<2;i++){const t=chooseDiverse("stats",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
+      for(let i=0;i<2;i++){const t=chooseDiverse("skew",m,used,usedBlue);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
+      tickets.push(makeRandom());
+      mode="combined";
+    }
     currentTickets=tickets.map(t=>({reds:t.reds.slice(),blue:t.blue,kind:t.kind}));
-    renderV2(currentTickets);
+    renderV2(currentTickets,mode);
   };
   window.saveV2Tickets = function() {
     if(currentTickets.length!==5){alert("请先生成综合选号5注。");return;}
