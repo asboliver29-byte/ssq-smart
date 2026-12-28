@@ -109,9 +109,6 @@ def main():
     if not checked:
         raise RuntimeError("没有取得可用的大乐透开奖记录")
 
-        if item["issue"] not in seen:
-            seen.add(item["issue"])
-            checked.append(item)
     checked.sort(key=lambda x: x["issue"], reverse=True)
     if len(checked) < 100:
         raise RuntimeError("官网数据量异常：仅校验通过" + str(len(checked)) + "期。")
@@ -128,7 +125,7 @@ def main():
         "draws": checked
     }
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("官网数据校验通过：" + str(len(checked)) + "期，最新期号" + checked[0]["issue"] + "，日期" + str(latest_date))
+    print("数据校验通过：" + str(len(checked)) + "期；来源：" + source + "；最新期号" + checked[0]["issue"] + "，日期" + str(latest_date))
 
 if __name__ == "__main__":
     main()
