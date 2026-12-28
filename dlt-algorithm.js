@@ -8,7 +8,8 @@
   const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
   const sample=(arr,n)=>{const p=arr.slice(),o=[];while(o.length<n)o.push(p.splice(Math.floor(Math.random()*p.length),1)[0]);return o.sort((a,b)=>a-b)};
   const weighted=(w,n,min,max)=>{const p=nums(min,max),o=[];while(o.length<n){const ws=p.map(x=>Math.max(.03,w[x]||1)),sum=ws.reduce((a,b)=>a+b,0);let r=Math.random()*sum,k=p[p.length-1];for(let i=0;i<p.length;i++){r-=ws[i];if(r<=0){k=p[i];break}}o.push(k);p.splice(p.indexOf(k),1)}return o.sort((a,b)=>a-b)};
-  const rows=()=> (window.dltDraws||[]).slice().sort((a,b)=>String(b.issue).localeCompare(String(a.issue)));
+  const normalizeIssue=v=>{const s=String(v||"");return /^\\d{5}$/.test(s)?"20"+s:s;};
+  const rows=()=> (window.dltDraws||[]).slice().sort((a,b)=>normalizeIssue(b.issue).localeCompare(normalizeIssue(a.issue)));
   function metrics(){
     const data=rows(), fw=[data,data.slice(0,30),data.slice(0,50),data.slice(0,100)],bw=fw;
     const ff=fw.map(()=>Array(36).fill(0)),bf=bw.map(()=>Array(13).fill(0)),fg=Array(36).fill(data.length||1),bg=Array(13).fill(data.length||1);
@@ -58,13 +59,13 @@
   window.saveDlt=function(){
     if(currentTickets.length!==5){alert("请先生成5注");return}
     const r=rows();if(!r.length){alert("没有开奖数据，暂不能关联期号");return}
-    saved.unshift({id:Date.now(),baseIssue:String(r[0].issue),createdAt:new Date().toISOString(),tickets:currentTickets.map(t=>({...t})),checked:false});
+    saved.unshift({id:Date.now(),baseIssue:normalizeIssue(r[0].issue),createdAt:new Date().toISOString(),tickets:currentTickets.map(t=>({...t})),checked:false});
     saved=saved.slice(0,100);localStorage.setItem(STORE,JSON.stringify(saved));settle();alert("已保存5注，下一期开奖数据同步后会自动核对。");
   };
   window.copyDlt=function(){const s=currentTickets.map((t,i)=>"第"+(i+1)+"注："+t.front.map(pad).join(" ")+" + "+t.back.map(pad).join(" ")).join("\n");if(navigator.clipboard?.writeText)navigator.clipboard.writeText(s).then(()=>alert("已复制5注号码")).catch(()=>alert(s));else alert(s)};
   function settle(){
     const r=rows();let changed=false;
-    saved.forEach(s=>{if(s.checked)return;const next=r.filter(d=>String(d.issue)>s.baseIssue).sort((a,b)=>String(a.issue).localeCompare(String(b.issue)))[0];if(!next)return;s.checked=true;s.resultIssue=next.issue;s.tickets.forEach(t=>{t.frontHits=t.front.filter(n=>next.front.map(Number).includes(n)).length;t.backHits=t.back.filter(n=>next.back.map(Number).includes(n)).length});changed=true});
+    saved.forEach(s=>{if(s.checked)return;const next=r.filter(d=>normalizeIssue(d.issue)>normalizeIssue(s.baseIssue)).sort((a,b)=>normalizeIssue(a.issue).localeCompare(normalizeIssue(b.issue)))[0];if(!next)return;s.checked=true;s.resultIssue=next.issue;s.tickets.forEach(t=>{t.frontHits=t.front.filter(n=>next.front.map(Number).includes(n)).length;t.backHits=t.back.filter(n=>next.back.map(Number).includes(n)).length});changed=true});
     if(changed)localStorage.setItem(STORE,JSON.stringify(saved));renderTracking();
   }
   function renderTracking(){
