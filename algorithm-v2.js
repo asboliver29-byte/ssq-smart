@@ -81,7 +81,7 @@
     const statScore = statReds.reduce((sum,n)=>sum+Math.log(m.stat[n]),0);
     const maxOverlap = used.reduce((v,t)=>Math.max(v,overlap(red,t.reds)),0);
     const bluePenalty = usedBlue.includes(blue) ? 1.2 : 0;
-    return {reds:red,blue,kind:"统计3＋随机3",_score:statScore+structureScore(red,"stats")-maxOverlap*1.65-bluePenalty};
+    return {reds:red,statReds,randomReds,blue,kind:"统计3＋随机3",_score:statScore+structureScore(red,"stats")-maxOverlap*1.65-bluePenalty};
   }
   function chooseMixed(m, used, usedBlue, index) {
     let best=null, bestScore=-Infinity;
@@ -96,9 +96,9 @@
   }
   function renderV2(tickets) {
     $("modeInfo").textContent = "V2.1混合选号：每注红球3个统计加权＋3个随机；5注蓝球采用3统计＋2随机。仅作组合参考，不代表预测。";
-    $("numbers").innerHTML = tickets.map((t,i)=>
+    $("numbers").innerHTML = '<div style="font-size:12px;color:#68758a;margin:8px 0 12px">号码标识：<span class="ball stat-ball" style="width:18px;height:18px;font-size:10px;vertical-align:middle">统</span> 统计加权号码　<span class="ball random-ball" style="width:18px;height:18px;font-size:10px;vertical-align:middle">机</span> 随机号码</div>'+tickets.map((t,i)=>
       '<div class="group"><strong>第'+(i+1)+'注</strong><small style="width:70px">'+t.kind+'</small>'+
-      t.reds.map(n=>'<span class="ball">'+pad(n)+'</span>').join('')+
+      t.reds.map(n=>'<span class="ball '+(t.statReds.includes(n)?'stat-ball':'random-ball')+'" title="'+(t.statReds.includes(n)?'统计加权号码':'随机号码')+'">'+pad(n)+'</span>').join('')+
       '<span class="ball blue">'+pad(t.blue)+'</span></div>'
     ).join('')+
     '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button onclick="saveV2Tickets()">保存这5注并跟踪</button><button class="secondary" onclick="copyV2Tickets()">复制号码</button></div>'+
@@ -107,7 +107,7 @@
   window.generate = function() {
     const m=getMetrics(), used=[], usedBlue=[], tickets=[];
     for(let i=0;i<5;i++){const t=chooseMixed(m,used,usedBlue,i);tickets.push(t);used.push(t);usedBlue.push(t.blue);}
-    currentTickets=tickets.map(t=>({reds:t.reds.slice(),blue:t.blue,kind:t.kind}));
+    currentTickets=tickets.map(t=>({reds:t.reds.slice(),statReds:t.statReds.slice(),randomReds:t.randomReds.slice(),blue:t.blue,kind:t.kind}));
     renderV2(currentTickets);
   };
   window.saveV2Tickets = function() {
