@@ -32,15 +32,10 @@ footer{text-align:center;color:#8b95a5;font-size:12px;padding:20px}
 </header>
 <main>
 <section class="card">
-<h2>🎯 四种选号模式</h2>
-<p class="muted">每次只生成5注。可分别选择统计型、偏态型、纯随机型，也可选择综合选号：统计型2注＋偏态型2注＋纯随机型1注。</p>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
-<button onclick="generate('stats')">📊 统计型5注</button>
-<button onclick="generate('偏态')">🎲 偏态型5注</button>
-<button onclick="generate('random')">🍀 纯随机型5注</button>
-<button onclick="generate('combined')">⭐ 综合选号5注</button>
-</div>
-<div id="modeInfo" class="status">请选择一种模式；综合选号按统计2注、偏态2注、随机1注组成。</div>
+<h2>🎯 50%统计＋50%随机混合选号</h2>
+<p class="muted">每次生成5注，每注红球固定3个统计加权号码＋3个随机号码。蓝球在5注之间采用3注统计加权、2注随机的混合方式。</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button onclick="generate()">⭐ 生成混合选号5注</button></div>
+<div id="modeInfo" class="status">每注红球3个统计号码＋3个随机号码；蓝球保留统计与随机混合。</div>
 <div id="numbers"></div>
 </section>
 
@@ -203,6 +198,6 @@ function render(){
 }
 render();loadCloudDraws();
 </script>
-<script src="./algorithm-v2.js?v=2"></script>
+<script src="./algorithm-v2.js?v=3"></script>
 </body>
 </html>
