@@ -15,12 +15,12 @@ h2{font-size:18px;margin:0 0 14px}button{border:0;border-radius:9px;background:#
 <section class="card"><h2>🎯 大乐透混合选号</h2><p class="muted">前区01–35选5个，后区01–12选2个。每次生成5注；前区轮换2统计＋3随机、3统计＋2随机，整体接近50%；后区每注1统计＋1随机。</p>
 <button onclick="generateDlt()">⭐ 生成混合选号5注</button><div id="modeInfo" class="status">正在准备历史开奖数据……</div><div id="numbers"></div></section>
 <section class="card"><h2>📡 开奖数据自动同步</h2><div id="syncStatus" class="status">正在读取大乐透历史开奖数据……</div><button class="secondary" onclick="loadDltDraws()">立即检查更新</button></section>
-<section class="card"><h2>📊 历史数据统计</h2><div id="stats">正在读取……</div></section>
+<section class="card"><h2>📊 历史数据统计</h2><label for="dltPeriod">统计周期：</label><select id="dltPeriod" onchange="renderDltStats(this.value)" style="padding:9px;border:1px solid #d8deea;border-radius:8px"><option value="30">近30期</option><option value="50">近50期</option><option value="100" selected>近100期</option><option value="3y">近三年</option></select><div id="stats">正在读取……</div></section>
 <section class="card"><h2>📝 手动录入开奖结果</h2><p class="muted">前区填写5个不重复号码，后区填写2个不重复号码。</p>
 <label>期号</label><input id="issue" placeholder="例如：26149"><label>前区号码</label><input id="front" placeholder="例如：03 08 15 22 31"><label>后区号码</label><input id="back" placeholder="例如：02 11"><button onclick="addDltDraw()">保存开奖结果</button><button class="secondary" onclick="clearDltData()">清空本机手动数据</button><p id="message" class="muted"></p></section>
 <section class="card"><h2>📚 最近开奖记录</h2><div id="history">正在读取……</div></section>
 <section class="card" id="tracking"><h2>📈 大乐透选号跟踪</h2></section>
-</main><footer>数据来源：500.com公开历史数据镜像，开奖结果请以中国体育彩票官方公告为准。本工具仅作统计和娱乐参考，不预测开奖结果，请理性购彩。<p><a href="./index.html">返回双色球选号系统</a></p></footer>
+</main><footer>数据来源：中国体育彩票公开开奖查询接口；开奖结果请以中国体育彩票官方公告为准。本工具仅作统计和娱乐参考，不预测开奖结果，请理性购彩。<p><a href="./index.html">返回双色球选号系统</a></p></footer>
 <script>
 let dltManual=JSON.parse(localStorage.getItem("dlt_manual_draws")||"[]");window.dltDraws=[];
 const padD=n=>String(n).padStart(2,"0");
@@ -43,10 +43,19 @@ async function loadDltDraws(){
 function renderDlt(){
  const rows=allDlt();document.getElementById("history").innerHTML=rows.length?rows.slice(0,40).map(d=>'<p><b>'+d.issue+'</b>　'+d.date+'　'+d.front.map(padD).join(" ")+' + <span style="color:#2472c8">'+d.back.map(padD).join(" ")+'</span></p>').join(""):"暂无记录";
  if(!rows.length){document.getElementById("stats").textContent="暂无历史数据";return}
- const fc=Array(36).fill(0),bc=Array(13).fill(0);rows.forEach(d=>{d.front.forEach(n=>fc[n]++);d.back.forEach(n=>bc[n]++)});
- const top=(a,max,k)=>a.map((v,n)=>({n,v})).slice(1,max+1).sort((x,y)=>y.v-x.v).slice(0,k).map(x=>padD(x.n)+"（"+x.v+"次）").join("、");
- document.getElementById("stats").innerHTML='<p>已载入 <b>'+rows.length+'</b> 期</p><p>前区高频号码：'+top(fc,35,8)+'</p><p>后区高频号码：'+top(bc,12,5)+'</p>';
+ renderDltStats(document.getElementById("dltPeriod")?.value||"100");
 }
+function renderDltStats(period="100"){
+ const all=allDlt();let rows=all;
+ if(["30","50","100"].includes(period)) rows=all.slice(0,Number(period));
+ else if(period==="3y"&&all.length){const latest=new Date(all[0].date);const cutoff=new Date(latest);cutoff.setFullYear(cutoff.getFullYear()-3);rows=all.filter(d=>d.date&&new Date(d.date)>=cutoff)}
+ const fc=Array(36).fill(0),bc=Array(13).fill(0);
+ rows.forEach(d=>{d.front.forEach(n=>fc[n]++);d.back.forEach(n=>bc[n]++)});
+ const top=(a,max,k)=>a.map((v,n)=>({n,v})).slice(1,max+1).sort((x,y)=>y.v-x.v||x.n-y.n).slice(0,k).map(x=>padD(x.n)+"（"+x.v+"次）").join("、");
+ document.getElementById("stats").innerHTML="<p>本周期样本：<b>"+rows.length+"</b>期</p><p>前区高频号码："+(rows.length?top(fc,35,8):"暂无数据")+"</p><p>后区高频号码："+(rows.length?top(bc,12,5):"暂无数据")+"</p><p class=\"muted\">频次只描述历史样本，不代表下一期出现概率更高。</p>";
+}
+window.renderDltStats=renderDltStats;
+
 function addDltDraw(){
  const issue=document.getElementById("issue").value.trim(),front=document.getElementById("front").value.trim().split(/\s+/).map(Number),back=document.getElementById("back").value.trim().split(/\s+/).map(Number);
  if(!issue||front.length!==5||back.length!==2||front.some(n=>!Number.isInteger(n)||n<1||n>35)||back.some(n=>!Number.isInteger(n)||n<1||n>12)||new Set(front).size!==5||new Set(back).size!==2){document.getElementById("message").textContent="请检查期号、前区5个不重复号码（01–35）和后区2个不重复号码（01–12）。";return}
