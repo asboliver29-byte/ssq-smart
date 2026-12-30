@@ -46,6 +46,21 @@ def main():
             raise RuntimeError(f"{year}年出现重复期号，停止更新。")
         all_draws.extend(checked)
 
+    # 镜像源可能延迟发布最新一期；合并仓库已有记录，避免一次成功但过期的抓取把新期号回滚掉。
+    if os.path.exists(OUT):
+        try:
+            with open(OUT, "r", encoding="utf-8") as f:
+                previous = json.load(f)
+            previous_rows = previous.get("draws", [])
+            known = {row.get("issue") for row in all_draws}
+            for row in previous_rows:
+                issue = str(row.get("issue", ""))
+                if issue and issue not in known:
+                    all_draws.append(row)
+                    known.add(issue)
+        except Exception as exc:
+            raise RuntimeError(f"无法安全读取已有开奖数据，停止覆盖：{exc}")
+
     all_draws.sort(key=lambda row: row["issue"], reverse=True)
     if len({row["issue"] for row in all_draws}) != len(all_draws):
         raise RuntimeError("跨年度出现重复期号，停止更新。")
