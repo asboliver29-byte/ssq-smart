@@ -3,6 +3,7 @@ name: Update 双色球 and 大乐透 draw data
 on:
   push:
     paths:
+      - "scripts/update_draws.py"
       - "scripts/update_dlt.py"
       - ".github/workflows/update-draws.yml"
   schedule:
