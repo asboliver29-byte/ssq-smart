@@ -26,7 +26,7 @@
   }
   const overlap=(a,b)=>a.filter(x=>b.includes(x)).length;
   function candidate(m,index,used,usedBack){
-    const statCount=index%2===0?2:3;
+    const statCount=index%2===0?1:2;
     const sf=weighted(m.fwgt,statCount,1,35),rf=sample(nums(1,35).filter(x=>!sf.includes(x)),5-statCount);
     const sb=weighted(m.bwgt,1,1,12),rb=sample(nums(1,12).filter(x=>!sb.includes(x)),1);
     const front=[...sf,...rf].sort((a,b)=>a-b),back=[...sb,...rb].sort((a,b)=>a-b);
@@ -48,7 +48,7 @@
   }
   function ball(n,kind,zone){const style=kind==="stat"?"background:#a51e2b;border:3px solid #f5c451;":"background:#e35b65;border:3px dashed #fff;";return '<span class="ball '+zone+'" style="'+style+'" title="'+(kind==="stat"?"统计加权号码":"随机号码")+'">'+pad(n)+'</span>'}
   function renderTickets(){
-    $("modeInfo").textContent="每次5注；前区按2/3统计号码轮换，整体接近50%；后区每注1个统计＋1个随机。号码来源有边框标记。";
+    $("modeInfo").textContent="每次5注；前区按1统计＋4随机、2统计＋3随机交替，整体约30%统计＋70%随机；后区每注1个统计＋1个随机。号码来源有边框标记。";
     $("numbers").innerHTML='<div class="legend">'+ball("统","stat","front")+'统计号码　'+ball("机","random","front")+'随机号码　<span class="ball back">蓝</span> 后区号码</div>'+currentTickets.map((t,i)=>
       '<div class="group"><strong>第'+(i+1)+'注</strong><small>'+t.frontStatCount+'统＋'+(5-t.frontStatCount)+'机</small>'+
       t.front.map(n=>ball(n,t.statFront.includes(n)?"stat":"random","front")).join("")+
